@@ -1,0 +1,12 @@
+runtime/
+__pycache__/
+*.pyc
+*.pt
+*.pth
+*.env
+.env*
+checkpoints/
+runs/
+log/
+data224/
+.venv/

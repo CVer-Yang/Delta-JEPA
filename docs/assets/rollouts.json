@@ -1,0 +1,110 @@
+{
+  "base_10": {
+    "checkpoint": "checkpoints/libero_clip_resnet152_v2/checkpoint_epoch_44.pt",
+    "suite": "libero_10",
+    "benchmark": "LIBERO",
+    "task": "KITCHEN_SCENE3_turn_on_the_stove_and_put_the_moka_pot_on_it",
+    "instruction": "turn on the stove and put the moka pot on it",
+    "category": "",
+    "trial": 0,
+    "steps": 222,
+    "success": true,
+    "hz": 20
+  },
+  "base_goal": {
+    "checkpoint": "checkpoints/libero_clip_resnet152_v2/checkpoint_epoch_44.pt",
+    "suite": "libero_goal",
+    "benchmark": "LIBERO",
+    "task": "open_the_top_drawer_and_put_the_bowl_inside",
+    "instruction": "open the top drawer and put the bowl inside",
+    "category": "",
+    "trial": 0,
+    "steps": 176,
+    "success": true,
+    "hz": 20
+  },
+  "base_mug": {
+    "checkpoint": "checkpoints/libero_clip_resnet152_v2/checkpoint_epoch_44.pt",
+    "suite": "libero_10",
+    "benchmark": "LIBERO",
+    "task": "KITCHEN_SCENE6_put_the_yellow_and_white_mug_in_the_microwave_and_close_it",
+    "instruction": "put the yellow and white mug in the microwave and close it",
+    "category": "",
+    "trial": 0,
+    "steps": 271,
+    "success": true,
+    "hz": 20
+  },
+  "base_object": {
+    "checkpoint": "checkpoints/libero_clip_resnet152_v2/checkpoint_epoch_44.pt",
+    "suite": "libero_object",
+    "benchmark": "LIBERO",
+    "task": "pick_up_the_orange_juice_and_place_it_in_the_basket",
+    "instruction": "pick up the orange juice and place it in the basket",
+    "category": "",
+    "trial": 0,
+    "steps": 120,
+    "success": true,
+    "hz": 20
+  },
+  "base_spatial": {
+    "checkpoint": "checkpoints/libero_clip_resnet152_v2/checkpoint_epoch_44.pt",
+    "suite": "libero_spatial",
+    "benchmark": "LIBERO",
+    "task": "pick_up_the_black_bowl_from_table_center_and_place_it_on_the_plate",
+    "instruction": "pick up the black bowl from table center and place it on the plate",
+    "category": "",
+    "trial": 0,
+    "steps": 95,
+    "success": true,
+    "hz": 20
+  },
+  "plus_10": {
+    "checkpoint": "checkpoints/libero_clip_resnet152_v2/checkpoint_epoch_44.pt",
+    "suite": "libero_10",
+    "benchmark": "LIBERO-Plus",
+    "task": "KITCHEN_SCENE3_turn_on_the_stove_and_put_the_moka_pot_on_it_add_22",
+    "instruction": "turn on the stove and put the moka pot on it add 22",
+    "category": "Objects Layout",
+    "trial": 0,
+    "steps": 241,
+    "success": true,
+    "hz": 20
+  },
+  "plus_goal": {
+    "checkpoint": "checkpoints/libero_clip_resnet152_v2/checkpoint_epoch_44.pt",
+    "suite": "libero_goal",
+    "benchmark": "LIBERO-Plus",
+    "task": "open_the_top_drawer_and_put_the_bowl_inside_view_59_15_100_0_0_initstate_0",
+    "instruction": "open the top drawer and put the bowl inside view 59 15 100 0 0 initstate 0",
+    "category": "Camera Viewpoints",
+    "trial": 0,
+    "steps": 176,
+    "success": true,
+    "hz": 20
+  },
+  "plus_object": {
+    "checkpoint": "checkpoints/libero_clip_resnet152_v2/checkpoint_epoch_44.pt",
+    "suite": "libero_object",
+    "benchmark": "LIBERO-Plus",
+    "task": "pick_up_the_orange_juice_and_place_it_in_the_basket_light_12",
+    "instruction": "pick up the orange juice and place it in the basket light 12",
+    "category": "Light Conditions",
+    "trial": 0,
+    "steps": 122,
+    "success": true,
+    "hz": 20
+  },
+  "plus_spatial": {
+    "checkpoint": "checkpoints/libero_clip_resnet152_v2/checkpoint_epoch_44.pt",
+    "suite": "libero_spatial",
+    "benchmark": "LIBERO-Plus",
+    "task": "pick_up_the_black_bowl_from_table_center_and_place_it_on_the_plate_table_15",
+    "instruction": "pick up the black bowl from table center and place it on the plate table 15",
+    "category": "Background Textures",
+    "trial": 0,
+    "steps": 107,
+    "success": true,
+    "hz": 20
+  }
+}

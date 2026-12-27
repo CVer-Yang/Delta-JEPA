@@ -1,0 +1,18 @@
+{
+  "models/policy.py": [
+    "47801bfdc3e26997548f2a8062ee77e5c2aaa05086a19022a70541556452e3d0",
+    "183fbcb05800f5da98243d614b0d950c960d1b2d765ecf83ad3adee2e6f40ad0"
+  ],
+  "models/losses.py": [
+    "ce41772a1ec086d543b8eb5a03926f82d5313fd43aaf578e823bd6dc28de1b44",
+    "e6d4a743ab0cacad2857f5c9f89bbf0a0bad7cf6d08ab026179bccd1683e7b7a"
+  ],
+  "models/vision_encoder.py": [
+    "154a225d877d8888ce3f9cba42fdfb0d191216b1314288a05082dfd56a660660",
+    "2b549ca453f7af08da66c05c167998992701c79dfe0c2bdc47372817312b7f22"
+  ],
+  "train_roll_jepa.py": [
+    "cae6a79580b7c4e04385a65ee7ce446226b535cb422a3c128989aa5e7b3f2a3e",
+    "19b7031c90565aca2eaaeca1230fbda0bb6786bc6614dd5e693d99af29485baf"
+  ]
+}

@@ -1,0 +1,9 @@
+Component,Parameters
+ResNet-152 backbone,58143808
+Visual adapter,6115456
+Frozen task embeddings,30720
+Task projection,295296
+Action predictor,3016318
+Future predictor,3299072
+Action refiner,1864798
+Total,72765468

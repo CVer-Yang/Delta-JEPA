@@ -1,0 +1,186 @@
+--- a/models/policy.py
++++ b/models/policy.py
+@@ -7,0 +8 @@
++from models.refiner import FutureActionRefiner
+@@ -21,2 +22,4 @@
+-        if self.use_proprio and self.state_dim != 7:
+-            raise ValueError("This policy expects a 7D EEF pose (position and quaternion)")
++        self.dataset_type = config.dataset.get("type", "libero")
++        expected_state_dim = {"robotwin2": 16, "metaworld": 39}.get(self.dataset_type, 7)
++        if self.use_proprio and self.state_dim != expected_state_dim:
++            raise ValueError(f"Expected {expected_state_dim}D robot state")
+@@ -29,2 +32,8 @@
+-        self.task_embedding = nn.Embedding(len(self.task_names), self.embed_dim)
+-        self.task_projection = nn.Linear(self.embed_dim, self.embed_dim)
++        clip_path = config.model.get("clip_features")
++        if clip_path:
++            cache = torch.load(clip_path, map_location="cpu", weights_only=True)
++            features = torch.stack([cache["features"][name] for name in self.task_names])
++            self.task_embedding = nn.Embedding.from_pretrained(features, freeze=True)
++        else:
++            self.task_embedding = nn.Embedding(len(self.task_names), self.embed_dim)
++        self.task_projection = nn.Linear(self.task_embedding.embedding_dim, self.embed_dim)
+@@ -105,0 +115,7 @@
++        self.refiner = None
++        if config.model.get("refinement"):
++            self.refiner = FutureActionRefiner(
++                self.action_mlp_input_dim, self.latent_dim, self.future_rollout_steps,
++                self.action_chunk_size * self.action_dim, config.model.refinement,
++            )
++
+@@ -108 +124,3 @@
+-            stats = json.load(file)["libero"]
++            stats = json.load(file)[self.dataset_type]
++        if self.dataset_type in ("robotwin2", "bridge"):
++            stats["proprio"] = stats["state"]
+@@ -203 +221 @@
+-    def predict_future_feature(self, features, action_sequence):
++    def predict_future_feature(self, features, action_sequence, *, return_changes=False):
+@@ -213,0 +232 @@
++        changes = []
+@@ -215,0 +235,4 @@
++            if return_changes:
++                changes.append(predicted_features - features)
++        if return_changes:
++            return torch.stack(changes, dim=1)
+@@ -222,4 +245,9 @@
+-        return {
+-            "action": self.predict_action(features, state, task_ids),
+-            "future_features": future_features,
+-        }
++        coarse = self.predict_action(features, state, task_ids)
++        result = {"action": coarse, "future_features": future_features}
++        if self.refiner is not None:
++            with torch.no_grad():
++                changes = self.predict_future_feature(features, coarse.clamp(-1, 1), return_changes=True)
++            inputs = self._prepare_mlp_input(features, state, task_ids)
++            result["coarse_action"] = coarse
++            result["action"] = self.refiner(inputs, coarse.clamp(-1, 1), changes)
++        return result
+--- a/models/losses.py
++++ b/models/losses.py
+@@ -28 +28 @@
+-def jepa_action_loss(model, batch, config):
++def jepa_action_loss(model, batch, config, scales=None):
+@@ -60,0 +61,4 @@
++    if scales is not None:
++        current_action_loss = current_action_loss * scales["action_mask"]
++        next_action_loss = next_action_loss * scales["next_action_mask"]
++        future_feature_loss = future_feature_loss * scales["future_observation_mask"]
+@@ -66 +70 @@
+-    return total_loss, {
++    metrics = {
+@@ -70,0 +75,12 @@
++    if "coarse_action" in predictions_t:
++        coarse = predictions_t["coarse_action"]
++        mask = batch["action_mask"].to(device)
++        weight = scales["action_mask"] if scales is not None else 1.0
++        coarse_loss = weight * action_regression_loss(coarse, actions, mask, loss_type, use_action_mask)
++        residual = weight * action_regression_loss(
++            predictions_t["action"], coarse.clamp(-1, 1), mask, "mse", use_action_mask,
++        )
++        total_loss = total_loss + config.training.lambda_coarse * coarse_loss
++        total_loss = total_loss + config.training.lambda_residual * residual
++        metrics.update(coarse=coarse_loss.detach(), residual_mse=residual.detach())
++    return total_loss, metrics
+--- a/models/vision_encoder.py
++++ b/models/vision_encoder.py
+@@ -3 +3 @@
+-from torchvision.models import resnet18
++from torchvision.models import resnet18, resnet152
+@@ -36 +36 @@
+-class ResNet18AdapterEncoder(nn.Module):
++class ResNetAdapterEncoder(nn.Module):
+@@ -51 +51,3 @@
+-        self.backbone = resnet18(weights=weights)
++        constructor = {"resnet18": resnet18, "resnet152": resnet152}[encoder_config.type]
++        self.backbone = constructor(weights=weights)
++        channels = self.backbone.fc.in_features
+@@ -55 +57 @@
+-            feat_dim=self.backbone.layer4[-1].conv2.out_channels,
++            feat_dim=channels,
+@@ -78,3 +80 @@
+-    if config.model.vision_encoder.get("type") != "resnet18":
+-        raise ValueError("This version only supports vision_encoder.type=resnet18")
+-    return ResNet18AdapterEncoder(config)
++    return ResNetAdapterEncoder(config)
+--- a/train_roll_jepa.py
++++ b/train_roll_jepa.py
+@@ -7 +7 @@
+-from torch.utils.data import DataLoader
++from torch.utils.data import DataLoader, IterableDataset
+@@ -29,0 +30,20 @@
++
++
++def backward_microbatches(model, batch, config, size, use_bf16):
++    masks = ("action_mask", "next_action_mask", "future_observation_mask")
++    count = len(batch["task_id"])
++    totals = {key: max(1, batch[key].sum().item()) for key in masks}
++    total_loss = 0
++    metrics = {}
++    for start in range(0, count, size):
++        part = {key: value[start:start + size] for key, value in batch.items()}
++        scales = {key: part[key].sum().item() / totals[key] for key in masks}
++        if not config.training.use_action_mask:
++            scales["action_mask"] = scales["next_action_mask"] = len(part["task_id"]) / count
++        with torch.amp.autocast("cuda", dtype=torch.bfloat16, enabled=use_bf16):
++            loss, info = jepa_action_loss(model, part, config, scales)
++        loss.backward()
++        total_loss = total_loss + loss.detach()
++        for key, value in info.items():
++            metrics[key] = metrics.get(key, 0) + value
++    return total_loss, metrics
+@@ -59 +79 @@
+-        shuffle=True,
++        shuffle=not isinstance(dataset, IterableDataset),
+@@ -62 +82 @@
+-        drop_last=True,
++        drop_last=not isinstance(dataset, IterableDataset),
+@@ -87,0 +108,4 @@
++    refinement_source = config.training.get("initialize_refinement_from") if not args.resume else None
++    refinement_parameters = list(model.refiner.parameters()) if model.refiner is not None else []
++    if not refinement_source:
++        action_parameters.extend(refinement_parameters)
+@@ -90,0 +115 @@
++    head_parameter_ids.update(map(id, refinement_parameters))
+@@ -128,2 +153,2 @@
+-    if args.resume:
+-        checkpoint = torch.load(args.resume, map_location="cpu", weights_only=False)
++    if args.resume or refinement_source:
++        checkpoint = torch.load(args.resume or refinement_source, map_location="cpu", weights_only=False)
+@@ -145,0 +171,6 @@
++        if refinement_source:
++            if not refinement_parameters or any(key.startswith("refiner.") for key in checkpoint["model_state_dict"]):
++                raise ValueError("Refinement initialization requires a V1 checkpoint and a V2 model")
++            checkpoint["model_state_dict"].update({
++                "refiner." + key: value for key, value in model.refiner.state_dict().items()
++            })
+@@ -147,0 +179,5 @@
++        if refinement_source:
++            action_group = next(group for group in optimizer.param_groups if group["group_name"] == "action")
++            action_group["params"].extend(refinement_parameters)
++            trainable_parameters.extend(refinement_parameters)
++            print(f"Initialized future action refinement from {refinement_source}")
+@@ -150,0 +187 @@
++        del checkpoint
+@@ -193,3 +230,7 @@
+-            with torch.amp.autocast("cuda", dtype=torch.bfloat16, enabled=use_bf16):
+-                loss, info = jepa_action_loss(model, batch, config)
+-            loss.backward()
++            microbatch = None if backbone_frozen else config.training.get("unfrozen_microbatch")
++            if microbatch and microbatch < batch_size:
++                loss, info = backward_microbatches(model, batch, config, microbatch, use_bf16)
++            else:
++                with torch.amp.autocast("cuda", dtype=torch.bfloat16, enabled=use_bf16):
++                    loss, info = jepa_action_loss(model, batch, config)
++                loss.backward()
+@@ -203 +244,6 @@
+-            if global_step % 20 == 0 or global_step in (1, warmup_steps, total_steps):
++            if global_step % 20 == 0 or global_step in (1, warmup_steps, total_steps) or (
++                model.refiner is not None and batches in (1, 2)
++            ):
++                refinement_log = ""
++                if "coarse" in info:
++                    refinement_log = f"coarse={info['coarse']:.6f} residual_mse={info['residual_mse']:.3e} "
+@@ -208,0 +255 @@
++                    f"{refinement_log}"
